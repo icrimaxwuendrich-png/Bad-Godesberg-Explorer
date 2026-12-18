@@ -433,7 +433,29 @@ async function submitFeedback(event){
     $("feedbackForm").reset();
     setFeedbackMessage("Danke! Dein Feedback wurde erfolgreich übermittelt.");
   }catch(error){
-    setFeedbackMessage("Feedback konnte nicht gesendet werden: "+(error?.message||String(error))+". Prüfe, ob die Tabelle explorer_feedback über die Supabase-API freigegeben ist und die INSERT-RLS-Regel für anonyme Nutzer aktiv ist.");
+    console.error("[Explorer Feedback] Supabase INSERT fehlgeschlagen", {
+      message:error?.message, code:error?.code, details:error?.details,
+      hint:error?.hint, status:error?.status
+    });
+    let authInfo="Sitzungsstatus nicht abrufbar";
+    try{
+      const {data:{session},error:sessionError}=await cloudClient.auth.getSession();
+      if(sessionError) authInfo="Sitzungsprüfung fehlgeschlagen: "+sessionError.message;
+      else authInfo=session
+        ? "Rolle: "+(session.user?.app_metadata?.role||"authenticated")+" · angemeldet: ja"
+        : "Rolle: anon · angemeldet: nein";
+    }catch(sessionError){
+      authInfo="Sitzungsprüfung fehlgeschlagen: "+(sessionError?.message||String(sessionError));
+    }
+    const parts=[
+      error?.message||String(error),
+      error?.code?"Code: "+error.code:"",
+      error?.details?"Details: "+error.details:"",
+      error?.hint?"Hinweis: "+error.hint:"",
+      error?.status?"HTTP: "+error.status:"",
+      authInfo
+    ].filter(Boolean);
+    setFeedbackMessage("Feedbackfehler – Diagnose: "+parts.join(" | "));
   }finally{button.disabled=false;button.textContent="Feedback senden";}
 }
 function renderAdminFeedback(){
